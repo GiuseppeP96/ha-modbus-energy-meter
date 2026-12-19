@@ -1,0 +1,24 @@
+{
+  "domain": "modbus_energy_meter",
+  "name": "Modbus Energy Meter",
+  "categories": [
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@GiuseppeP96"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/GiuseppeP96/ha-modbus-energy-meter",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/GiuseppeP96/ha-modbus-energy-meter/issues",
+  "loggers": [
+    "aiomqtt",
+    "pymodbus"
+  ],
+  "requirements": [
+    "aiomqtt>=2.5.1",
+    "pymodbus>=3.13.1"
+  ],
+  "version": "0.1.0"
+}

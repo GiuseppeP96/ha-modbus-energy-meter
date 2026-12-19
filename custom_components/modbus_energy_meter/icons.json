@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "sensor": {
+      "energy_import": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_export": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_active": {
+        "default": "mdi:lightning-bolt"
+      },
+      "active_power": {
+        "default": "mdi:flash"
+      },
+      "power_factor_l1": {
+        "default": "mdi:angle-acute"
+      },
+      "power_factor_l2": {
+        "default": "mdi:angle-acute"
+      },
+      "power_factor_l3": {
+        "default": "mdi:angle-acute"
+      }
+    }
+  }
+}

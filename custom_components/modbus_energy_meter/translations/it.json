@@ -1,0 +1,155 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Modbus Energy Meter",
+        "description": "Scegli il modello e il suo indirizzo Modbus. Prima di salvare il contatore viene letto una volta: non viene scritto nulla.",
+        "data": {
+          "name": "Nome",
+          "model": "Modello",
+          "slave": "Indirizzo Modbus",
+          "transport": "Tipo di connessione"
+        },
+        "data_description": {
+          "name": "Nome mostrato in Home Assistant per questo contatore.",
+          "model": "Modello del contatore: determina registri e misure.",
+          "slave": "Indirizzo Modbus del contatore (1-247). Il valore di fabbrica è 1.",
+          "transport": "serial = RS485 diretto; tcp = Modbus TCP; rtu_tcp = RTU su TCP tramite convertitore seriale."
+        }
+      },
+      "reconfigure": {
+        "title": "Riconfigura il contatore",
+        "data": {
+          "name": "Nome",
+          "model": "Modello",
+          "slave": "Indirizzo Modbus",
+          "transport": "Tipo di connessione"
+        },
+        "data_description": {
+          "name": "Nome mostrato in Home Assistant per questo contatore.",
+          "model": "Modello del contatore: determina registri e misure.",
+          "slave": "Indirizzo Modbus del contatore (1-247). Il valore di fabbrica è 1.",
+          "transport": "serial = RS485 diretto; tcp = Modbus TCP; rtu_tcp = RTU su TCP tramite convertitore seriale."
+        }
+      },
+      "connection": {
+        "title": "Connessione",
+        "data": {
+          "serial_port": "Porta seriale",
+          "baudrate": "Velocità seriale",
+          "host": "Host",
+          "port": "Porta TCP",
+          "parity": "Parità"
+        },
+        "data_description": {
+          "serial_port": "Percorso del dispositivo seriale, ad esempio /dev/ttyUSB0.",
+          "baudrate": "Deve coincidere con il contatore. Il valore proposto è quello di fabbrica del modello.",
+          "host": "Indirizzo IP o nome host del convertitore.",
+          "port": "Porta TCP del convertitore (di solito 502 o la porta del server seriale).",
+          "parity": "N = nessuna, E = pari, O = dispari. Il PRO380 esce di fabbrica con E (pari). Tutti i dispositivi sulla stessa linea devono usare la stessa."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Questo contatore è già configurato.",
+      "reconfigure_successful": "Il contatore è stato riconfigurato."
+    },
+    "error": {
+      "cannot_connect": "Il contatore non risponde: verifica indirizzo, porta, velocità, parità e cablaggio.",
+      "wrong_device": "Il dispositivo ha rifiutato la lettura: verifica che il modello scelto corrisponda al contatore."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_import": {
+        "name": "Energia prelevata"
+      },
+      "energy_export": {
+        "name": "Energia ceduta"
+      },
+      "energy_active": {
+        "name": "Energia attiva"
+      },
+      "active_power": {
+        "name": "Potenza attiva"
+      },
+      "power_factor_l1": {
+        "name": "Fattore di potenza L1"
+      },
+      "power_factor_l2": {
+        "name": "Fattore di potenza L2"
+      },
+      "power_factor_l3": {
+        "name": "Fattore di potenza L3"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni",
+        "menu_options": {
+          "polling": "Polling",
+          "mqtt": "Mirror MQTT per un Home Assistant remoto"
+        }
+      },
+      "polling": {
+        "title": "Polling",
+        "data": {
+          "interval": "Intervallo di aggiornamento (secondi)"
+        },
+        "data_description": {
+          "interval": "Secondi tra due letture (2-3600)."
+        }
+      },
+      "mqtt": {
+        "title": "Mirror MQTT",
+        "description": "Pubblica le entità di questa voce con la discovery MQTT e accetta i relativi comandi, con una connessione TLS propria. L'integrazione MQTT locale non viene usata e non crea entità.",
+        "data": {
+          "mqtt_enabled": "Abilita il mirror MQTT",
+          "mqtt_host": "Host del broker",
+          "mqtt_port": "Porta del broker",
+          "mqtt_ca": "File del certificato CA",
+          "mqtt_cert": "File del certificato client",
+          "mqtt_key": "File della chiave privata client",
+          "mqtt_verify_server": "Verifica il certificato del broker",
+          "mqtt_username": "Utente (facoltativo)",
+          "mqtt_password": "Password (facoltativa)",
+          "mqtt_prefix": "Prefisso dei topic",
+          "mqtt_discovery_prefix": "Prefisso di discovery"
+        },
+        "data_description": {
+          "mqtt_ca": "Percorso sull'host di Home Assistant, ad esempio /config/certs/ca.crt. Se vuoto usa i certificati di sistema.",
+          "mqtt_cert": "Percorso del certificato client usato per l'accesso.",
+          "mqtt_key": "Percorso della chiave privata del certificato client.",
+          "mqtt_prefix": "Base dei topic di stato e di comando.",
+          "mqtt_discovery_prefix": "Prefisso di discovery dell'Home Assistant remoto (predefinito homeassistant).",
+          "mqtt_verify_server": "Consigliato. Disattivalo solo se il certificato del broker non è firmato dalla CA o non è emesso per il nome host (come reject_unauthorized: false in Zigbee2MQTT). La connessione resta cifrata, ma un server che si spaccia per il broker non verrebbe riconosciuto."
+        }
+      }
+    },
+    "error": {
+      "mqtt_host_required": "Inserisci l'host del broker.",
+      "mqtt_file_not_found": "Un file di certificato non è stato trovato su questo host.",
+      "mqtt_cert_and_key": "Certificato e chiave client vanno indicati insieme.",
+      "mqtt_tls_error": "Impossibile caricare i file dei certificati.",
+      "mqtt_refused": "Il broker ha rifiutato l'accesso.",
+      "mqtt_cannot_connect": "Il broker non è raggiungibile: verifica host, porta e certificati."
+    }
+  },
+  "exceptions": {
+    "read_failed": {
+      "message": "Lettura del contatore non riuscita: {error}"
+    }
+  },
+  "issues": {
+    "not_responding": {
+      "title": "{name} non risponde",
+      "description": "Il contatore {model} all'indirizzo Modbus {slave} non risponde da diverse letture consecutive. Controlla alimentazione, cablaggio RS485 (A/B), velocità, parità, indirizzo e convertitore. La segnalazione sparisce da sola alla prima lettura riuscita."
+    },
+    "read_refused": {
+      "title": "{name} rifiuta la lettura",
+      "description": "Il dispositivo all'indirizzo Modbus {slave} risponde ma rifiuta i registri del modello {model}. Un altro dispositivo potrebbe usare lo stesso indirizzo, oppure il modello scelto è errato: apri l'integrazione, scegli Riconfigura e verifica modello e indirizzo."
+    }
+  }
+}
