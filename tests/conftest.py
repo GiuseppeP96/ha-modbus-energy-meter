@@ -60,9 +60,13 @@ class FakeModbus:
         self.set_float(0x5030, -0.5)
         self.memory.update({0x4000: 0x1234, 0x4001: 0xABCD})
         self.set_float(0x4007, 1.18)
+        self.set_float(0x5002, 231.5)  # voltage L1
+        self.set_float(0x5008, 50.01)  # frequency
+        self.memory.update({0x1002: 0, 0x1003: 229, 0x1046: 0, 0x1047: 49980})  # DMTME V L1, mHz
         self.set_float(0x6000, 987.25)  # total active energy kWh (sub-meter)
         self.set_u32(0x103E, 123456)  # units of 100 Wh: 12345.6 kWh
-        self.set_u32(0x102E, 2300000)  # mW: 2300 W
+        self.set_u32(0x102E, 2300)  # W
+        self.memory.update({0x1018: 0, 0x1019: 2000})  # DMTME PF L1 "not available"
         self.mode = "ok"  # ok | refuse | down | raise | none | short
         self.refuse_identity = False
         self._connected = False

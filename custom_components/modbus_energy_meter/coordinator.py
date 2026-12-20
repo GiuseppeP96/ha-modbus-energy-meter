@@ -1,8 +1,10 @@
-"""Coordinator: the model's register blocks at every cycle, identity once at setup."""
+"""Coordinator: the registers of the enabled values at every cycle, identity once at setup."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
 import logging
+from typing import Any
 
 from homeassistant.components.sensor import SensorStateClass
 from homeassistant.config_entries import ConfigEntry
@@ -13,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .bus import BusError, BusResponseError, ModbusBus
 from .const import (
     CONF_MODEL,
+    CONF_PROFILE,
     CONF_SLAVE,
     DEFAULT_INTERVAL,
     DOMAIN,
@@ -21,7 +24,7 @@ from .const import (
     ISSUE_REFUSED,
     OPT_INTERVAL,
 )
-from .models import MODELS, Encoding, MeterModel, decode, read_value
+from .models import MODELS, Encoding, MeterModel, MeterValue, decode, plan_blocks, read_value
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,13 +34,23 @@ BACKWARDS_ACCEPTED = 3
 type MeterConfigEntry = ConfigEntry[MeterCoordinator]
 
 
-async def async_read_values(bus: ModbusBus, slave: int, model: MeterModel) -> dict[str, float | None]:
-    """Read every block of the model and decode its values."""
+def entry_profile(model: MeterModel, data: Mapping[str, Any]) -> str | None:
+    """The profile chosen for the entry, or the model's first one."""
+    profile = data.get(CONF_PROFILE)
+    if profile in model.profiles:
+        return str(profile)
+    return model.profiles[0] if model.profiles else None
+
+
+async def async_read_values(
+    bus: ModbusBus, slave: int, model: MeterModel, values: tuple[MeterValue, ...]
+) -> dict[str, float | None]:
+    """Read the registers of `values` with as few requests as possible and decode them."""
     registers: dict[int, int] = {}
-    for block in model.blocks:
+    for block in plan_blocks(model, values):
         words = await bus.read_registers(slave, block.address, block.count)
         registers.update(zip(range(block.address, block.address + block.count), words, strict=True))
-    return {value.key: read_value(value, registers) for value in model.values}
+    return {value.key: read_value(value, registers) for value in values}
 
 
 class MeterCoordinator(DataUpdateCoordinator[dict[str, float | None]]):
@@ -45,7 +58,10 @@ class MeterCoordinator(DataUpdateCoordinator[dict[str, float | None]]):
 
     config_entry: MeterConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: MeterConfigEntry, bus: ModbusBus) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: MeterConfigEntry, bus: ModbusBus,
+        enabled_keys: set[str] | None = None,
+    ) -> None:
         super().__init__(
             hass, _LOGGER, name=entry.title, config_entry=entry,
             update_interval=timedelta(seconds=entry.options.get(OPT_INTERVAL, DEFAULT_INTERVAL)),
@@ -53,6 +69,10 @@ class MeterCoordinator(DataUpdateCoordinator[dict[str, float | None]]):
         self.bus = bus
         self.model = MODELS[entry.data[CONF_MODEL]]
         self.slave = int(entry.data[CONF_SLAVE])
+        # Every value of the chosen profile gets a sensor; only enabled ones are read.
+        self.values = self.model.values_for(entry_profile(self.model, entry.data))
+        wanted = {v.key for v in self.values if v.enabled} if enabled_keys is None else enabled_keys
+        self.read_values = tuple(v for v in self.values if v.key in wanted) or self.values[:1]
         self.failures = 0
         self.serial_number: str | None = None
         self.firmware: str | None = None
@@ -101,7 +121,7 @@ class MeterCoordinator(DataUpdateCoordinator[dict[str, float | None]]):
         repeats for BACKWARDS_ACCEPTED readings is a real reset (meter replaced
         or cleared) and is accepted.
         """
-        for value in self.model.values:
+        for value in self.read_values:
             if value.state_class is not SensorStateClass.TOTAL_INCREASING:
                 continue
             key = value.key
@@ -128,7 +148,7 @@ class MeterCoordinator(DataUpdateCoordinator[dict[str, float | None]]):
 
     async def _async_update_data(self) -> dict[str, float | None]:
         try:
-            data = await async_read_values(self.bus, self.slave, self.model)
+            data = await async_read_values(self.bus, self.slave, self.model, self.read_values)
         except BusError as err:
             self.failures += 1
             if self.failures >= FAILURES_BEFORE_ISSUE:

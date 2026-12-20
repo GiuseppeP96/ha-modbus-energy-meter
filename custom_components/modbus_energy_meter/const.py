@@ -8,6 +8,7 @@ CONF_TRANSPORT = "transport"
 CONF_SERIAL_PORT = "serial_port"
 CONF_BAUDRATE = "baudrate"
 CONF_PARITY = "parity"
+CONF_PROFILE = "profile"
 
 TRANSPORT_SERIAL = "serial"
 TRANSPORT_TCP = "tcp"

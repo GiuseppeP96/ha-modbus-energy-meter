@@ -24,6 +24,7 @@ from .const import (
     BAUDRATES,
     CONF_BAUDRATE,
     CONF_PARITY,
+    CONF_PROFILE,
     CONF_MODEL,
     CONF_SERIAL_PORT,
     CONF_SLAVE,
@@ -36,7 +37,7 @@ from .const import (
     TRANSPORT_SERIAL,
     TRANSPORTS,
 )
-from .coordinator import async_read_values
+from .coordinator import async_read_values, entry_profile
 from .modbus_line import line_key
 from .models import MODELS, MeterModel
 
@@ -91,7 +92,9 @@ async def async_test_connection(data: Mapping[str, Any]) -> str | None:
     """Read the meter once; return None on success or an error key. Nothing is written."""
     bus = ModbusBus.standalone(data)
     try:
-        await async_read_values(bus, int(data[CONF_SLAVE]), MODELS[data[CONF_MODEL]])
+        model = MODELS[data[CONF_MODEL]]
+        values = tuple(v for v in model.values_for(entry_profile(model, data)) if v.enabled)
+        await async_read_values(bus, int(data[CONF_SLAVE]), model, values)
     except BusResponseError:
         return "wrong_device"
     except (BusError, OSError, TimeoutError, ValueError):
@@ -118,6 +121,7 @@ class CollectorOptionsFlow(MqttOptionsFlow):
 class CollectorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
     _device: dict[str, Any]
+    _stored: Mapping[str, Any]
 
     @staticmethod
     @callback
@@ -138,10 +142,29 @@ class CollectorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             # The selector already limits the address to 1-247; it arrives as a float.
             self._device = {**user_input, CONF_SLAVE: int(user_input[CONF_SLAVE])}
+            self._stored = stored
+            if MODELS[self._device[CONF_MODEL]].profiles:
+                return await self.async_step_profile()
             return await self.async_step_connection()
         return self.async_show_form(
             step_id=step_id,
             data_schema=_device_schema(user_input if user_input is not None else stored),
+        )
+
+    async def async_step_profile(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """How the meter counts energy, for models that offer alternatives."""
+        model = MODELS[self._device[CONF_MODEL]]
+        if user_input is not None:
+            self._device[CONF_PROFILE] = user_input[CONF_PROFILE]
+            return await self.async_step_connection()
+        default = self._stored.get(CONF_PROFILE) if self._stored.get(CONF_MODEL) == model.key else None
+        return self.async_show_form(
+            step_id="profile",
+            data_schema=vol.Schema({
+                vol.Required(CONF_PROFILE, default=default or model.profiles[0]): SelectSelector(
+                    SelectSelectorConfig(options=list(model.profiles), translation_key=CONF_PROFILE)
+                ),
+            }),
         )
 
     async def async_step_connection(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

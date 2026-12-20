@@ -19,7 +19,7 @@ from custom_components.modbus_energy_meter import bus as bus_module
 from custom_components.modbus_energy_meter.bus import BusError, BusResponseError, ModbusBus
 from custom_components.modbus_energy_meter.const import DOMAIN
 from custom_components.modbus_energy_meter.modbus_line import REGISTRY_KEY
-from custom_components.modbus_energy_meter.models import MODELS, Encoding, decode, read_value
+from custom_components.modbus_energy_meter.models import MODELS, Block, Encoding, decode, plan_blocks, read_value
 
 from .conftest import FakeModbus, float_words, make_entry
 
@@ -53,7 +53,7 @@ async def test_pro380_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
     assert float(hass.states.get("sensor.meter_power_factor_l3").state) == pytest.approx(-0.5)
     pf = er.async_get(hass).async_get("sensor.meter_power_factor_l1")
     assert pf.entity_category is EntityCategory.DIAGNOSTIC
-    assert sorted(modbus.calls[:2]) == [(0x5012, 0x20), (0x600C, 0x0E)]
+    assert sorted(set(modbus.calls))[2:] == [(0x5012, 0x20), (0x600C, 0x0E)]
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
     assert device.serial_number == "1234ABCD" and device.sw_version == "1.18"
     assert device.manufacturer == "Inepro Metering"
@@ -65,23 +65,88 @@ async def test_dmtme_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
     await hass.async_block_till_done()
     assert float(hass.states.get("sensor.abb_active_energy").state) == pytest.approx(12345.6)
     assert float(hass.states.get("sensor.abb_active_power").state) == 2300
-    assert len(hass.states.async_all("sensor")) == 2
+    assert len(hass.states.async_all("sensor")) == 2  # everything else is disabled
     assert modbus.calls[0] == (0x102E, 0x12)
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
     assert device.serial_number is None and device.manufacturer == "ABB"
 
 
-async def test_pro380_import_only(hass: HomeAssistant, modbus: FakeModbus) -> None:
-    entry = make_entry(hass, model="pro380_import", name="Sub")
+async def test_pro380_total_profile(hass: HomeAssistant, modbus: FakeModbus) -> None:
+    entry = make_entry(hass, name="Sub", profile="total")
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    sensors = {s.entity_id for s in hass.states.async_all("sensor")}
-    assert sensors == {
+    enabled = {s.entity_id for s in hass.states.async_all("sensor")}
+    assert enabled == {
         "sensor.sub_active_energy", "sensor.sub_active_power",
         "sensor.sub_power_factor_l1", "sensor.sub_power_factor_l2", "sensor.sub_power_factor_l3",
     }
     assert float(hass.states.get("sensor.sub_active_energy").state) == pytest.approx(987.25)
-    assert (0x6000, 0x02) in modbus.calls
+    assert sorted(set(modbus.calls) - {(0x4000, 2), (0x4007, 2)}) == [(0x5012, 0x20), (0x6000, 0x02)]
+
+
+async def test_secondary_values_are_disabled_and_not_read(hass: HomeAssistant, modbus: FakeModbus) -> None:
+    entry = make_entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    voltage = registry.async_get("sensor.meter_voltage_l1")
+    assert voltage.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 18
+    assert sorted(set(modbus.calls)) == [(0x4000, 2), (0x4007, 2), (0x5012, 0x20), (0x600C, 0x0E)]
+
+    registry.async_update_entity(voltage.entity_id, disabled_by=None)
+    registry.async_update_entity("sensor.meter_frequency", disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.meter_voltage_l1").state) == pytest.approx(231.5)
+    assert float(hass.states.get("sensor.meter_frequency").state) == pytest.approx(50.01)
+    # Voltage..power factors span 48 registers: two requests within the 40-register limit.
+    assert (0x5002, 18) in modbus.calls and (0x502C, 6) in modbus.calls
+
+
+async def test_changing_profile_removes_old_sensors(hass: HomeAssistant, modbus: FakeModbus) -> None:
+    entry = make_entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    registry = er.async_get(hass)
+    assert registry.async_get("sensor.meter_energy_imported") is not None
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "profile": "total"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get("sensor.meter_energy_imported") is None
+    assert registry.async_get("sensor.meter_energy_exported") is None
+    assert hass.states.get("sensor.meter_active_energy") is not None
+    # An unknown stored profile falls back to the first one of the model.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "profile": "bogus"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.meter_energy_imported") is not None
+
+
+def test_block_planning() -> None:
+    pro = MODELS["pro380"]
+    every = pro.values_for("import_export")
+    blocks = plan_blocks(pro, every)
+    assert all(any(b.address >= r.start and b.address + b.count <= r.stop for r in pro.ranges) for b in blocks)
+    assert all(b.count <= pro.max_registers for b in blocks)
+    covered = {a for b in blocks for a in range(b.address, b.address + b.count)}
+    assert all({v.address, v.address + 1} <= covered for v in every)
+    dmtme = MODELS["dmtme"]
+    assert plan_blocks(dmtme, [v for v in dmtme.values if v.key in ("energy_active", "frequency")]) == (
+        Block(0x103E, 2), Block(0x1046, 2),  # never across the undocumented 1042h-1045h
+    )
+
+
+async def test_dmtme_secondary_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
+    entry = make_entry(hass, model="dmtme", name="ABB")
+    await hass.config_entries.async_setup(entry.entry_id)
+    registry = er.async_get(hass)
+    for entity_id in ("sensor.abb_voltage_l1", "sensor.abb_frequency", "sensor.abb_power_factor_l1"):
+        registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.abb_voltage_l1").state) == 229
+    assert float(hass.states.get("sensor.abb_frequency").state) == pytest.approx(49.98)
+    assert hass.states.get("sensor.abb_power_factor_l1").state == "unavailable"  # 2000 = no current
 
 
 async def test_identity_failure_is_not_an_error(hass: HomeAssistant, modbus: FakeModbus) -> None:

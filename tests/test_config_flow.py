@@ -15,10 +15,13 @@ from .conftest import DATA, MQTT_OPTIONS, TCP, Broker, FakeModbus, make_entry, s
 DEVICE = {"name": "Meter", "model": "pro380", "slave": 3, "transport": "tcp"}
 
 
-async def _to_connection(hass: HomeAssistant, device: dict[str, Any] = DEVICE) -> Any:
+async def _to_connection(hass: HomeAssistant, device: dict[str, Any] = DEVICE,
+                         profile: str = "import_export") -> Any:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], device)
+    if result["step_id"] == "profile":
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile": profile})
     assert result["step_id"] == "connection"
     return result
 
@@ -34,7 +37,7 @@ async def test_user_flow_tcp_with_errors_then_success(hass: HomeAssistant, modbu
     modbus.mode = "ok"
     done = await hass.config_entries.flow.async_configure(result["flow_id"], TCP)
     assert done["type"] is FlowResultType.CREATE_ENTRY
-    assert done["data"] == {**DEVICE, **TCP}
+    assert done["data"] == {**DEVICE, "profile": "import_export", **TCP}
     assert done["result"].unique_id == "tcp:192.0.2.1:502:3"
     await hass.async_block_till_done()
     assert (0x5012, 0x20) in modbus.calls and (0x600C, 0x0E) in modbus.calls
@@ -68,13 +71,19 @@ async def test_reconfigure_same_and_other_transport(hass: HomeAssistant, modbus:
     result = await entry.start_reconfigure_flow(hass)
     assert result["step_id"] == "reconfigure"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DEVICE, "slave": 4})
+    assert result["step_id"] == "profile"
+    # The stored profile is proposed again.
+    assert next(iter(result["data_schema"].schema)).default() == "import_export"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile": "total"})
     assert result["step_id"] == "connection"
     done = await hass.config_entries.flow.async_configure(result["flow_id"], TCP)
     assert done["reason"] == "reconfigure_successful"
     assert entry.data["slave"] == 4 and entry.unique_id == "tcp:192.0.2.1:502:4"
+    assert entry.data["profile"] == "total"
 
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DEVICE, "transport": "rtu_tcp"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile": "total"})
     modbus.mode = "down"
     retry = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "192.0.2.9", "port": 4196})
     assert retry["errors"] == {"base": "cannot_connect"}
@@ -85,6 +94,7 @@ async def test_reconfigure_to_existing_address_aborts(hass: HomeAssistant, modbu
     entry = make_entry(hass, slave=3)
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DEVICE, "slave": 5})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile": "import_export"})
     abort = await hass.config_entries.flow.async_configure(result["flow_id"], TCP)
     assert abort["reason"] == "already_configured"
 

@@ -13,14 +13,32 @@
       "active_power": {
         "default": "mdi:flash"
       },
+      "reactive_power": {
+        "default": "mdi:flash-outline"
+      },
+      "apparent_power": {
+        "default": "mdi:flash-outline"
+      },
+      "frequency": {
+        "default": "mdi:sine-wave"
+      },
       "power_factor_l1": {
         "default": "mdi:angle-acute"
+      },
+      "active_power_l1": {
+        "default": "mdi:flash"
       },
       "power_factor_l2": {
         "default": "mdi:angle-acute"
       },
+      "active_power_l2": {
+        "default": "mdi:flash"
+      },
       "power_factor_l3": {
         "default": "mdi:angle-acute"
+      },
+      "active_power_l3": {
+        "default": "mdi:flash"
       }
     }
   }

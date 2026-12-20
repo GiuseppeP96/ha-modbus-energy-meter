@@ -18,7 +18,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MeterConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(MeterSensor(coordinator, value) for value in coordinator.model.values)
+    async_add_entities(MeterSensor(coordinator, value) for value in coordinator.values)
 
 
 class MeterSensor(MeterEntity, SensorEntity):
@@ -30,6 +30,7 @@ class MeterSensor(MeterEntity, SensorEntity):
         self._attr_state_class = value.state_class
         self._attr_native_unit_of_measurement = value.unit
         self._attr_suggested_display_precision = value.precision
+        self._attr_entity_registry_enabled_default = value.enabled
         if value.diagnostic:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 

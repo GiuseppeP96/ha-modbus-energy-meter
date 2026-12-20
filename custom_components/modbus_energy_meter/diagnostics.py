@@ -26,5 +26,6 @@ async def async_get_config_entry_diagnostics(
         "update_interval": coordinator.update_interval.total_seconds() if coordinator.update_interval else None,
         "last_update_success": coordinator.last_update_success,
         "consecutive_failures": coordinator.failures,
+        "read": [value.key for value in coordinator.read_values],
         "values": coordinator.data,
     }

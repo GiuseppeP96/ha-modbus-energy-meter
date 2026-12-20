@@ -48,6 +48,16 @@
           "port": "Porta TCP del convertitore (di solito 502 o la porta del server seriale).",
           "parity": "N = nessuna, E = pari, O = dispari. Il PRO380 esce di fabbrica con E (pari). Tutti i dispositivi sulla stessa linea devono usare la stessa."
         }
+      },
+      "profile": {
+        "title": "Contatore di energia",
+        "description": "Scegli come il contatore conta l'energia. Si può cambiare in seguito con Riconfigura.",
+        "data": {
+          "profile": "Contatori di energia"
+        },
+        "data_description": {
+          "profile": "Prelevata e ceduta per un contatore generale con produzione; totale per un sottocontatore."
+        }
       }
     },
     "abort": {
@@ -73,14 +83,50 @@
       "active_power": {
         "name": "Potenza attiva"
       },
+      "reactive_power": {
+        "name": "Potenza reattiva"
+      },
+      "apparent_power": {
+        "name": "Potenza apparente"
+      },
+      "frequency": {
+        "name": "Frequenza"
+      },
       "power_factor_l1": {
         "name": "Fattore di potenza L1"
+      },
+      "active_power_l1": {
+        "name": "Potenza attiva L1"
+      },
+      "voltage_l1": {
+        "name": "Tensione L1"
+      },
+      "current_l1": {
+        "name": "Corrente L1"
       },
       "power_factor_l2": {
         "name": "Fattore di potenza L2"
       },
+      "active_power_l2": {
+        "name": "Potenza attiva L2"
+      },
+      "voltage_l2": {
+        "name": "Tensione L2"
+      },
+      "current_l2": {
+        "name": "Corrente L2"
+      },
       "power_factor_l3": {
         "name": "Fattore di potenza L3"
+      },
+      "active_power_l3": {
+        "name": "Potenza attiva L3"
+      },
+      "voltage_l3": {
+        "name": "Tensione L3"
+      },
+      "current_l3": {
+        "name": "Corrente L3"
       }
     }
   },
@@ -150,6 +196,14 @@
     "read_refused": {
       "title": "{name} rifiuta la lettura",
       "description": "Il dispositivo all'indirizzo Modbus {slave} risponde ma rifiuta i registri del modello {model}. Un altro dispositivo potrebbe usare lo stesso indirizzo, oppure il modello scelto è errato: apri l'integrazione, scegli Riconfigura e verifica modello e indirizzo."
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "import_export": "Energia prelevata e ceduta (due contatori)",
+        "total": "Energia attiva totale (un contatore)"
+      }
     }
   }
 }

@@ -1,17 +1,39 @@
-"""Supported meters: which registers to read and how to decode them.
+"""Supported meters, as data: the values a meter offers and how to decode them.
 
-A model is data only: the blocks read at every cycle and the values taken from
-them. Adding a meter with a known map means adding one entry to MODELS.
+Adding a meter with a known register map means adding one MeterModel:
+
+* `values`: every value the meter offers (address, encoding, scale, unit...).
+  Values that few installations need set `enabled=False`: their sensor exists
+  but is disabled, and its registers are not read until the user enables it.
+* `profiles`: when a meter can count energy in alternative ways (for example
+  import and export, or a single total), each value names the profiles it
+  belongs to; the user picks one profile during setup.
+* `ranges`: the documented register ranges. Reads are planned automatically
+  from the enabled values and never cross a range, so undocumented addresses
+  are never requested.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 import math
 import struct
+from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.const import UnitOfEnergy, UnitOfPower
+from homeassistant.const import (
+    UnitOfApparentPower,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
+    UnitOfReactivePower,
+)
+
+PROFILE_IMPORT_EXPORT = "import_export"
+PROFILE_TOTAL = "total"
 
 
 class Encoding(StrEnum):
@@ -36,8 +58,10 @@ class MeterValue:
     scale: float = 1.0
     unit: str | None = None
     device_class: SensorDeviceClass | None = None
-    state_class: SensorStateClass | None = None
+    state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
     diagnostic: bool = False
+    enabled: bool = True  # enabled by default
+    profiles: frozenset[str] | None = None  # None: in every profile
     absolute: bool = False  # the meter may report the value with a sign
     invalid: int | None = None  # raw value meaning "not available"
     precision: int | None = None
@@ -48,83 +72,149 @@ class MeterModel:
     key: str
     name: str
     manufacturer: str
-    blocks: tuple[Block, ...]
     values: tuple[MeterValue, ...]
-    # Serial settings of a meter fresh from the factory.
+    ranges: tuple[range, ...]
     default_baudrate: int
     default_parity: str
+    max_registers: int = 40  # per request
+    max_gap: int = 16  # unread registers accepted inside one request
+    profiles: tuple[str, ...] = ()  # empty: a single way of counting
     serial_register: int | None = None  # 2 registers, shown as hex
     firmware_register: int | None = None  # 2 registers, FLOAT32
 
+    def values_for(self, profile: str | None) -> tuple[MeterValue, ...]:
+        """Values that exist for the chosen profile."""
+        return tuple(
+            value for value in self.values
+            if value.profiles is None or profile in value.profiles
+        )
+
+
+def plan_blocks(model: MeterModel, values: Iterable[MeterValue]) -> tuple[Block, ...]:
+    """Fewest requests that cover `values` within the documented ranges."""
+    blocks: list[Block] = []
+    for documented in model.ranges:
+        addresses = sorted({v.address for v in values if v.address in documented})
+        start: int | None = None
+        end = 0
+        for address in addresses:
+            if start is not None and (
+                address - end <= model.max_gap and address + 2 - start <= model.max_registers
+            ):
+                end = address + 2
+                continue
+            if start is not None:
+                blocks.append(Block(start, end - start))
+            start, end = address, address + 2
+        if start is not None:
+            blocks.append(Block(start, end - start))
+    return tuple(blocks)
+
+
+# --- value builders ---------------------------------------------------------------
 
 def _energy(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
-            absolute: bool = False) -> MeterValue:
+            profiles: frozenset[str] | None = None, absolute: bool = False) -> MeterValue:
     return MeterValue(
         key, address, encoding, scale, UnitOfEnergy.KILO_WATT_HOUR,
         SensorDeviceClass.ENERGY, SensorStateClass.TOTAL_INCREASING,
-        absolute=absolute, precision=2,
+        profiles=profiles, absolute=absolute, precision=2,
     )
 
 
-def _power(address: int, encoding: Encoding, scale: float = 1.0) -> MeterValue:
+def _power(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
+           enabled: bool = True) -> MeterValue:
     return MeterValue(
-        "active_power", address, encoding, scale, UnitOfPower.WATT,
-        SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT, precision=0,
+        key, address, encoding, scale, UnitOfPower.WATT, SensorDeviceClass.POWER,
+        enabled=enabled, precision=0,
     )
 
 
-def _power_factor(key: str, address: int, encoding: Encoding, scale: float = 1.0,
-                  invalid: int | None = None) -> MeterValue:
+def _measure(key: str, address: int, encoding: Encoding, scale: float, unit: str,
+             device_class: SensorDeviceClass, precision: int) -> MeterValue:
+    """A secondary measurement: disabled until the user enables it."""
+    return MeterValue(
+        key, address, encoding, scale, unit, device_class, enabled=False, precision=precision,
+    )
+
+
+def _power_factor(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
+                  enabled: bool = True, invalid: int | None = None) -> MeterValue:
     return MeterValue(
         key, address, encoding, scale, None, SensorDeviceClass.POWER_FACTOR,
-        SensorStateClass.MEASUREMENT, diagnostic=True, invalid=invalid, precision=3,
+        diagnostic=True, enabled=enabled, invalid=invalid, precision=3,
     )
 
+
+def _phases(make: Callable[..., MeterValue], base_key: str, addresses: tuple[int, int, int],
+            encoding: Encoding, scale: float, **kwargs: Any) -> tuple[MeterValue, ...]:
+    """The same value for L1, L2 and L3."""
+    return tuple(
+        make(f"{base_key}_l{phase}", address, encoding, scale, **kwargs)
+        for phase, address in enumerate(addresses, start=1)
+    )
+
+
+F, U, S = Encoding.FLOAT32, Encoding.UINT32, Encoding.INT32
+V, A, HZ = UnitOfElectricPotential.VOLT, UnitOfElectricCurrent.AMPERE, UnitOfFrequency.HERTZ
+BOTH = frozenset({PROFILE_IMPORT_EXPORT})
+TOTAL = frozenset({PROFILE_TOTAL})
 
 MODELS: dict[str, MeterModel] = {
     model.key: model
     for model in (
         # Inepro PRO380-Mod (direct and CT): user manual V2.185, appendix 3.
+        # Power registers are in kW (scale 1000 to W).
         MeterModel(
             "pro380", "PRO380-Mod", "Inepro Metering",
-            blocks=(Block(0x5012, 0x20), Block(0x600C, 0x0E)),
             values=(
-                _energy("energy_import", 0x600C, Encoding.FLOAT32),
+                _energy("energy_import", 0x600C, F, profiles=BOTH),
                 # Shown with a minus sign for most combination codes (manual 7.11).
-                _energy("energy_export", 0x6018, Encoding.FLOAT32, absolute=True),
-                _power(0x5012, Encoding.FLOAT32, 1000),  # kW
-                _power_factor("power_factor_l1", 0x502C, Encoding.FLOAT32),
-                _power_factor("power_factor_l2", 0x502E, Encoding.FLOAT32),
-                _power_factor("power_factor_l3", 0x5030, Encoding.FLOAT32),
+                _energy("energy_export", 0x6018, F, profiles=BOTH, absolute=True),
+                _energy("energy_active", 0x6000, F, profiles=TOTAL),
+                _power("active_power", 0x5012, F, 1000),
+                *_phases(_power_factor, "power_factor", (0x502C, 0x502E, 0x5030), F, 1.0),
+                *_phases(_power, "active_power", (0x5014, 0x5016, 0x5018), F, 1000, enabled=False),
+                *_phases(_measure, "voltage", (0x5002, 0x5004, 0x5006), F, 1.0,
+                         unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=1),
+                *_phases(_measure, "current", (0x500C, 0x500E, 0x5010), F, 1.0,
+                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
+                _measure("frequency", 0x5008, F, 1.0, HZ, SensorDeviceClass.FREQUENCY, 2),
+                _measure("reactive_power", 0x501A, F, 1000, UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
+                         SensorDeviceClass.REACTIVE_POWER, 0),
+                _measure("apparent_power", 0x5022, F, 1000, UnitOfApparentPower.VOLT_AMPERE,
+                         SensorDeviceClass.APPARENT_POWER, 0),
             ),
+            ranges=(range(0x5000, 0x5032), range(0x6000, 0x604B)),
+            max_gap=24,  # power (0x5012) and power factors (0x502C) in one request
+            profiles=(PROFILE_IMPORT_EXPORT, PROFILE_TOTAL),
             default_baudrate=9600, default_parity="E",
             serial_register=0x4000, firmware_register=0x4007,
         ),
-        # Inepro PRO380-Mod used as a one-way sub-meter: total active energy (0x6000).
-        MeterModel(
-            "pro380_import", "PRO380-Mod (import only)", "Inepro Metering",
-            blocks=(Block(0x5012, 0x20), Block(0x6000, 0x02)),
-            values=(
-                _energy("energy_active", 0x6000, Encoding.FLOAT32),
-                _power(0x5012, Encoding.FLOAT32, 1000),  # kW
-                _power_factor("power_factor_l1", 0x502C, Encoding.FLOAT32),
-                _power_factor("power_factor_l2", 0x502E, Encoding.FLOAT32),
-                _power_factor("power_factor_l3", 0x5030, Encoding.FLOAT32),
-            ),
-            default_baudrate=9600, default_parity="E",
-            serial_register=0x4000, firmware_register=0x4007,
-        ),
-        # ABB DMTME: map from the M2M/DMTME communication protocol V2.1. The scales
-        # come from installations in the field: energy in units of 100 Wh ("Wh * 100"
-        # in the protocol) and active power in mW (the protocol says W). Power is
-        # unsigned on the DMTME (signed only on the M2M).
+        # ABB DMTME: M2M/DMTME communication protocol V2.1, energy in units of
+        # 100 Wh (confirmed in the field). Powers are unsigned on the DMTME
+        # (signed only on the M2M); a power factor of 2000 means "not available".
         MeterModel(
             "dmtme", "DMTME", "ABB",
-            blocks=(Block(0x102E, 0x12),),
             values=(
-                _energy("energy_active", 0x103E, Encoding.UINT32, 0.1),
-                _power(0x102E, Encoding.UINT32, 0.001),
+                _energy("energy_active", 0x103E, U, 0.1),
+                _power("active_power", 0x102E, U),
+                *_phases(_power_factor, "power_factor", (0x1018, 0x101A, 0x101C), S, 0.001,
+                         enabled=False, invalid=2000),
+                *_phases(_power, "active_power", (0x1030, 0x1032, 0x1034), U, 1.0, enabled=False),
+                *_phases(_measure, "voltage", (0x1002, 0x1004, 0x1006), U, 1.0,
+                         unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=0),
+                *_phases(_measure, "current", (0x1010, 0x1012, 0x1014), U, 0.001,
+                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
+                _measure("frequency", 0x1046, U, 0.001, HZ, SensorDeviceClass.FREQUENCY, 2),
+                _measure("reactive_power", 0x1036, U, 1.0, UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
+                         SensorDeviceClass.REACTIVE_POWER, 0),
+                _measure("apparent_power", 0x1026, U, 1.0, UnitOfApparentPower.VOLT_AMPERE,
+                         SensorDeviceClass.APPARENT_POWER, 0),
             ),
+            # 1042h-1045h are not in the map: the frequency is read on its own.
+            ranges=(range(0x1000, 0x1042), range(0x1046, 0x1048)),
+            max_registers=48,  # "up to 24 consecutive measures"
             default_baudrate=9600, default_parity="N",
         ),
     )

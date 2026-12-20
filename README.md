@@ -11,21 +11,34 @@ La conformità alla [Integration Quality Scale](https://contributors.home-assist
 
 ## Dispositivi supportati
 
-| Modello | Misure | Fonte della mappa |
+| Modello | Contatori di energia | Fonte della mappa |
 |---|---|---|
-| Inepro **PRO380-Mod** (diretto e CT), bidirezionale | energia prelevata, energia ceduta, potenza attiva totale, fattore di potenza L1/L2/L3 | PRO380 user manual V2.185, appendice 3 |
-| Inepro **PRO380-Mod (import only)**, per sottocontatori | energia attiva totale, potenza attiva totale, fattore di potenza L1/L2/L3 | PRO380 user manual V2.185, appendice 3 |
-| ABB **DMTME** | energia attiva, potenza attiva totale | [M2M/DMTME communication protocol V2.1](https://library.e.abb.com/public/e6c772b77f044ec78e13566dc14b31fe/M2M-DMTME%20Modbus%20Protocol%202.1.pdf), scale verificate sul campo |
+| Inepro **PRO380-Mod** (diretto e CT) | a scelta: **prelevata e ceduta** (contatore generale con produzione) oppure **totale** (sottocontatore) | PRO380 user manual V2.185, appendice 3 |
+| ABB **DMTME** | energia attiva | [M2M/DMTME communication protocol V2.1](https://library.e.abb.com/public/e6c772b77f044ec78e13566dc14b31fe/M2M-DMTME%20Modbus%20Protocol%202.1.pdf), scale verificate sul campo |
 
-Il modello «import only» serve per i contatori intermedi, dove l'energia ceduta sarebbe sempre zero: legge l'energia attiva totale (0x6000) invece di prelevata e ceduta.
+### Misure disponibili
 
-| Modello | Registri letti a ogni ciclo | Codifica |
-|---|---|---|
-| PRO380 | 0x5012–0x5031 (potenza, fattori di potenza), 0x600C–0x6019 (energie) | float 32 bit, word alta per prima |
-| PRO380 (import only) | 0x5012–0x5031 (potenza, fattori di potenza), 0x6000–0x6001 (energia) | float 32 bit, word alta per prima |
-| DMTME | 0x102E–0x103F (potenza, energia) | intero 32 bit senza segno, word alta per prima; energia in unità da 100 Wh, potenza in mW |
+| Misura | PRO380 | DMTME | Registro PRO380 | Registro DMTME |
+|---|---|---|---|---|
+| Energia prelevata (kWh) | ✓ profilo «prelevata e ceduta» | — | 0x600C | — |
+| Energia ceduta (kWh) | ✓ profilo «prelevata e ceduta» | — | 0x6018 | — |
+| Energia attiva (kWh) | ✓ profilo «totale» | ✓ | 0x6000 | 0x103E |
+| Potenza attiva totale (W) | ✓ | ✓ | 0x5012 | 0x102E |
+| Fattore di potenza L1, L2, L3 | ✓ diagnostica | ○ diagnostica | 0x502C–0x5031 | 0x1018–0x101D |
+| Potenza attiva L1, L2, L3 (W) | ○ | ○ | 0x5014–0x5019 | 0x1030–0x1035 |
+| Tensione L1, L2, L3 (V) | ○ | ○ | 0x5002–0x5007 | 0x1002–0x1007 |
+| Corrente L1, L2, L3 (A) | ○ | ○ | 0x500C–0x5011 | 0x1010–0x1015 |
+| Frequenza (Hz) | ○ | ○ | 0x5008 | 0x1046 |
+| Potenza reattiva totale (var) | ○ | ○ | 0x501A | 0x1036 |
+| Potenza apparente totale (VA) | ○ | ○ | 0x5022 | 0x1026 |
 
-Un altro contatore con mappa nota si aggiunge con una voce in [`models.py`](custom_components/modbus_energy_meter/models.py): blocchi da leggere, indirizzo, codifica, scala e unità di ogni valore.
+✓ abilitata per impostazione predefinita, ○ disponibile ma disabilitata: si abilita da Impostazioni → Entità. I registri di una misura disabilitata **non vengono letti**: abilitandola, l'integrazione si ricarica e da quel momento la legge.
+
+Codifiche: PRO380 float 32 bit, potenze in kW convertite in W. DMTME interi 32 bit senza segno (fattori di potenza con segno, × 0,001), energia in unità da 100 Wh, potenze in W, correnti in mA e frequenza in mHz convertite in A e Hz. Word alta per prima in entrambi.
+
+### Aggiungere un contatore
+
+Un contatore con mappa nota si aggiunge con una voce in [`models.py`](custom_components/modbus_energy_meter/models.py), senza toccare il resto del codice. Per ogni misura si indicano indirizzo, codifica (float o intero 32 bit, con o senza segno), scala, unità, se è abilitata per impostazione predefinita e, se serve, a quale profilo appartiene. Si dichiarano poi gli intervalli di registri documentati e il numero massimo di registri per richiesta. Le richieste vengono pianificate da sole a partire dalle misure abilitate: misure vicine finiscono nella stessa richiesta, e non si legge mai fuori dagli intervalli documentati.
 
 ## Casi d'uso
 
@@ -60,6 +73,7 @@ In alternativa copia `custom_components/modbus_energy_meter` in `config/custom_c
 | Nome | Nome del dispositivo in Home Assistant. |
 | Modello | Determina registri e misure. |
 | Indirizzo Modbus | Indirizzo del contatore, 1–247. |
+| Contatori di energia | Solo PRO380: «prelevata e ceduta» (due contatori, per il generale con produzione) oppure «totale» (un contatore, per i sottocontatori). Si può cambiare in seguito con Riconfigura: i sensori del profilo precedente vengono rimossi, le statistiche già registrate restano. |
 | Tipo di connessione | `serial` (RS485 diretto), `tcp` (Modbus TCP) oppure `rtu_tcp` (frame RTU su TCP, tipico dei convertitori seriali). |
 | Porta seriale, velocità, parità | Solo per `serial`. Velocità e parità propongono i valori di fabbrica del modello scelto. |
 | Host, porta TCP | Solo per `tcp` e `rtu_tcp`: velocità e parità si impostano sul convertitore. |
@@ -73,21 +87,14 @@ Prima di creare la voce l'integrazione legge una volta il contatore, **senza scr
 - **Polling**: intervallo di lettura, 2–3600 s (predefinito 10 s).
 - **Mirror MQTT**: vedi la sezione dedicata.
 
-**Riconfigura** (menu ⋮ della voce) permette di cambiare nome, modello, indirizzo e connessione senza eliminare la voce.
+**Riconfigura** (menu ⋮ della voce) permette di cambiare nome, modello, contatori di energia, indirizzo e connessione senza eliminare la voce.
 
 ## Entità e funzionamento
 
-| Entità | Modelli | Unità | Note |
-|---|---|---|---|
-| Energia prelevata | PRO380 | kWh | registro «forward active energy», `total_increasing` |
-| Energia ceduta | PRO380 | kWh | registro «reverse active energy», `total_increasing`; il segno viene tolto (vedi sotto) |
-| Energia attiva | PRO380 (import only), DMTME | kWh | `total_increasing` |
-| Potenza attiva | tutti | W | PRO380: negativa quando l'impianto cede energia. DMTME: sempre positiva |
-| Fattore di potenza L1, L2, L3 | PRO380, PRO380 (import only) | — | diagnostica |
-
+- **Potenza attiva:** sul PRO380 è negativa quando l'impianto cede energia; sul DMTME è sempre positiva.
 - **Energia ceduta con segno:** il PRO380, con la maggior parte dei «combination code», riporta l'energia ceduta come numero negativo (manuale, §7.11). L'integrazione ne usa il valore assoluto, perché la dashboard Energia richiede un contatore crescente.
 - **Protezione dei contatori:** una lettura di energia più bassa della precedente viene scartata e registrata nel log, perché Home Assistant la interpreterebbe come un azzeramento e conterebbe di nuovo tutta l'energia nelle statistiche. Se il valore più basso si ripete per 3 letture consecutive (contatore sostituito o azzerato) viene accettato.
-- **Aggiornamento dati:** PRO380 (entrambe le varianti) 2 richieste per ciclo, DMTME 1. Numero di serie e versione firmware del PRO380 vengono letti una volta all'avvio e compaiono nelle informazioni del dispositivo.
+- **Aggiornamento dati:** con le misure predefinite il PRO380 richiede 2 letture per ciclo e il DMTME 1; abilitando altre misure se ne aggiungono al massimo altre 1–2. Numero di serie e versione firmware del PRO380 vengono letti una volta all'avvio e compaiono nelle informazioni del dispositivo.
 - **Linea condivisa:** contatori, collector di temperatura, schede relè Waveshare e gateway Aermec sulla stessa porta seriale o dietro lo stesso convertitore usano una sola connessione e si alternano richiesta per richiesta, anche se appartengono a integrazioni diverse.
 - Un valore che il contatore riporta come non disponibile (per esempio un fattore di potenza senza corrente) rende non disponibile solo quel sensore. Se il contatore non risponde tutte le entità diventano non disponibili. L'evento viene registrato una volta nel log, e una volta al ritorno.
 - Dopo 5 letture consecutive fallite compare una **riparazione** («non risponde» o «rifiuta la lettura»), che sparisce da sola alla prima lettura riuscita.
@@ -135,7 +142,7 @@ Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un 
 
 ## Limitazioni note
 
-- **ABB DMTME, scale:** il protocollo ABB indica l'energia in «Wh × 100» e la potenza in W. Le installazioni sul campo mostrano invece energia in unità da 100 Wh e potenza in mW, e l'integrazione usa queste scale.
+- **ABB DMTME, energia:** il protocollo ABB scrive «Wh × 100»; le installazioni sul campo confermano unità da 100 Wh (valore × 0,1 = kWh).
 - **PRO380-CT:** i valori letti sono quelli riportati dal contatore con il rapporto CT impostato sul contatore stesso; l'integrazione non applica alcun rapporto.
 - **Parità su una linea condivisa:** tutti i dispositivi della stessa linea devono avere velocità e parità uguali, e vale l'impostazione della prima voce caricata. Le altre integrazioni (collector, relè Waveshare, Aermec) usano 8N1: su una linea in comune imposta il PRO380 a parità «none» dal suo menu (§7.14).
 - Configurazione del contatore (indirizzo, velocità, tariffe, azzeramenti) non modificabile dall'integrazione.
@@ -147,7 +154,7 @@ Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un 
 |---|---|
 | «Impossibile comunicare» | Porta seriale, velocità, **parità** (il PRO380 di fabbrica è pari), indirizzo, fili A/B invertiti. Il manuale del PRO380 consiglia una resistenza da 120 Ω tra i morsetti 22 e 23 sul lato contatore. |
 | «Verifica il modello» / riparazione «rifiuta la lettura» | Modello errato o indirizzo usato da un altro dispositivo. Usa **Riconfigura**. |
-| Energia ceduta sempre 0 | Combination code del PRO380 impostato su «C-10» (manuale §7.11), oppure impianto senza produzione. |
+| Energia ceduta sempre 0 | Contatore senza produzione: usa il profilo «totale» con Riconfigura. Oppure combination code del PRO380 impostato su «C-10» (manuale §7.11). |
 | Nel log «went back … reading ignored» | Il contatore ha riportato un'energia inferiore alla precedente; se si ripete per 3 letture il nuovo valore viene accettato. |
 
 Per segnalare un problema allega la diagnostica e il log con:

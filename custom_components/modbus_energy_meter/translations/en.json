@@ -48,6 +48,16 @@
           "port": "TCP port of the converter (usually 502 or the port of the serial server).",
           "parity": "N = none, E = even, O = odd. The PRO380 ships with E (even). Every device on the same line must use the same."
         }
+      },
+      "profile": {
+        "title": "Energy counter",
+        "description": "Choose how the meter counts energy. It can be changed later with Reconfigure.",
+        "data": {
+          "profile": "Energy counters"
+        },
+        "data_description": {
+          "profile": "Imported and exported for a main meter with generation; total for a sub-meter."
+        }
       }
     },
     "abort": {
@@ -73,14 +83,50 @@
       "active_power": {
         "name": "Active power"
       },
+      "reactive_power": {
+        "name": "Reactive power"
+      },
+      "apparent_power": {
+        "name": "Apparent power"
+      },
+      "frequency": {
+        "name": "Frequency"
+      },
       "power_factor_l1": {
         "name": "Power factor L1"
+      },
+      "active_power_l1": {
+        "name": "Active power L1"
+      },
+      "voltage_l1": {
+        "name": "Voltage L1"
+      },
+      "current_l1": {
+        "name": "Current L1"
       },
       "power_factor_l2": {
         "name": "Power factor L2"
       },
+      "active_power_l2": {
+        "name": "Active power L2"
+      },
+      "voltage_l2": {
+        "name": "Voltage L2"
+      },
+      "current_l2": {
+        "name": "Current L2"
+      },
       "power_factor_l3": {
         "name": "Power factor L3"
+      },
+      "active_power_l3": {
+        "name": "Active power L3"
+      },
+      "voltage_l3": {
+        "name": "Voltage L3"
+      },
+      "current_l3": {
+        "name": "Current L3"
       }
     }
   },
@@ -150,6 +196,14 @@
     "read_refused": {
       "title": "{name} refuses the reading",
       "description": "The device at Modbus address {slave} answers but refuses the {model} registers. Another device may use the same address, or the selected model may be wrong: open the integration, choose Reconfigure and check model and address."
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "import_export": "Energy imported and exported (two counters)",
+        "total": "Total active energy (one counter)"
+      }
     }
   }
 }
