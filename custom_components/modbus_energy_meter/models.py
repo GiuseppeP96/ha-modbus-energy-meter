@@ -131,10 +131,12 @@ def _power(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
 
 
 def _measure(key: str, address: int, encoding: Encoding, scale: float, unit: str,
-             device_class: SensorDeviceClass, precision: int) -> MeterValue:
-    """A secondary measurement: disabled until the user enables it."""
+             device_class: SensorDeviceClass, precision: int, *,
+             enabled: bool = False, diagnostic: bool = False) -> MeterValue:
+    """A secondary measurement: disabled until the user enables it, unless stated."""
     return MeterValue(
-        key, address, encoding, scale, unit, device_class, enabled=False, precision=precision,
+        key, address, encoding, scale, unit, device_class,
+        diagnostic=diagnostic, enabled=enabled, precision=precision,
     )
 
 
@@ -178,7 +180,8 @@ MODELS: dict[str, MeterModel] = {
                 *_phases(_measure, "voltage", (0x5002, 0x5004, 0x5006), F, 1.0,
                          unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=1),
                 *_phases(_measure, "current", (0x500C, 0x500E, 0x5010), F, 1.0,
-                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
+                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2,
+                         enabled=True, diagnostic=True),
                 _measure("frequency", 0x5008, F, 1.0, HZ, SensorDeviceClass.FREQUENCY, 2),
                 _measure("reactive_power", 0x501A, F, 1.0, UnitOfReactivePower.KILO_VOLT_AMPERE_REACTIVE,
                          SensorDeviceClass.REACTIVE_POWER, 3),
@@ -206,7 +209,8 @@ MODELS: dict[str, MeterModel] = {
                 *_phases(_measure, "voltage", (0x1002, 0x1004, 0x1006), U, 1.0,
                          unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=0),
                 *_phases(_measure, "current", (0x1010, 0x1012, 0x1014), U, 0.001,
-                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
+                         unit=A, device_class=SensorDeviceClass.CURRENT, precision=2,
+                         diagnostic=True),
                 _measure("frequency", 0x1046, U, 0.001, HZ, SensorDeviceClass.FREQUENCY, 2),
                 _measure("reactive_power", 0x1036, U, 0.001, UnitOfReactivePower.KILO_VOLT_AMPERE_REACTIVE,
                          SensorDeviceClass.REACTIVE_POWER, 3),

@@ -33,6 +33,11 @@ def _enabled_keys(hass: HomeAssistant, entry: MeterConfigEntry) -> set[str]:
     for key, reg in registered.items():
         if key not in current:
             registry.async_remove(reg.entity_id)
+    for value in values:
+        found = registered.get(value.key)
+        if value.enabled and found is not None and found.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            # Enabled by default in a newer version: enable it, unless the user disabled it.
+            registered[value.key] = registry.async_update_entity(found.entity_id, disabled_by=None)
     return {
         v.key for v in values
         if (registered[v.key].disabled_by is None if v.key in registered else v.enabled)

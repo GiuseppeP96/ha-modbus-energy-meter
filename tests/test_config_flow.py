@@ -40,7 +40,7 @@ async def test_user_flow_tcp_with_errors_then_success(hass: HomeAssistant, modbu
     assert done["data"] == {**DEVICE, "profile": "import_export", **TCP}
     assert done["result"].unique_id == "tcp:192.0.2.1:502:3"
     await hass.async_block_till_done()
-    assert (0x5012, 0x20) in modbus.calls and (0x600C, 0x0E) in modbus.calls
+    assert (0x500C, 38) in modbus.calls and (0x600C, 0x0E) in modbus.calls
 
 
 async def test_user_flow_serial(hass: HomeAssistant, modbus: FakeModbus) -> None:
@@ -152,7 +152,7 @@ async def test_disabling_mqtt_removes_remote_entities(hass: HomeAssistant, modbu
     entry = make_entry(hass, options=MQTT_OPTIONS)
     await hass.config_entries.async_setup(entry.entry_id)
     await settle(hass)
-    assert len(broker.config("/sensor/")) == 3  # power factors are diagnostics: not published
+    assert len(broker.config("/sensor/")) == 3  # power factors and currents are diagnostics: not published
     result = await _options(hass, entry, "mqtt")
     done = await hass.config_entries.options.async_configure(result["flow_id"], {**MQTT_OPTIONS, "mqtt_enabled": False})
     assert done["type"] is FlowResultType.CREATE_ENTRY

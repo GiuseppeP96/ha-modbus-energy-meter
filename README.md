@@ -27,10 +27,12 @@ La conformità alla [Integration Quality Scale](https://contributors.home-assist
 | Fattore di potenza L1, L2, L3 | ✓ diagnostica | ○ diagnostica | 0x502C–0x5031 | 0x1018–0x101D |
 | Potenza attiva L1, L2, L3 (kW) | ○ | ○ | 0x5014–0x5019 | 0x1030–0x1035 |
 | Tensione L1, L2, L3 (V) | ○ | ○ | 0x5002–0x5007 | 0x1002–0x1007 |
-| Corrente L1, L2, L3 (A) | ○ | ○ | 0x500C–0x5011 | 0x1010–0x1015 |
+| Corrente L1, L2, L3 (A) | ✓ diagnostica | ○ diagnostica | 0x500C–0x5011 | 0x1010–0x1015 |
 | Frequenza (Hz) | ○ | ○ | 0x5008 | 0x1046 |
 | Potenza reattiva totale (kvar) | ○ | ○ | 0x501A | 0x1036 |
 | Potenza apparente totale (kVA) | ○ | ○ | 0x5022 | 0x1026 |
+
+Sul PRO380 il fattore di potenza è quello che il display chiama anche cos φ: il contatore non ne fornisce uno separato.
 
 ✓ abilitata per impostazione predefinita, ○ disponibile ma disabilitata: si abilita da Impostazioni → Entità. I registri di una misura disabilitata **non vengono letti**: abilitandola, l'integrazione si ricarica e da quel momento la legge.
 
@@ -138,7 +140,7 @@ automation:
 
 ## Mirror MQTT per un Home Assistant remoto (opzionale)
 
-Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un broker MQTT con TLS. Il funzionamento e i campi sono gli stessi delle altre integrazioni ([dettagli nel README del temperature collector](https://github.com/GiuseppeP96/ha-temperature-collector#mirror-mqtt-per-un-home-assistant-remoto-opzionale)). I sensori abilitati vengono replicati con classe e unità: nel cloud i contatori di energia si possono usare direttamente nella dashboard Energia. I fattori di potenza sono entità di diagnostica: vengono replicati solo attivando «Replica le entità di diagnostica» nelle opzioni MQTT, e disattivandola vengono rimossi dal broker.
+Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un broker MQTT con TLS. Il funzionamento e i campi sono gli stessi delle altre integrazioni ([dettagli nel README del temperature collector](https://github.com/GiuseppeP96/ha-temperature-collector#mirror-mqtt-per-un-home-assistant-remoto-opzionale)). I sensori abilitati vengono replicati con classe e unità: nel cloud i contatori di energia si possono usare direttamente nella dashboard Energia. Fattori di potenza e correnti sono entità di diagnostica: vengono replicati solo attivando «Replica le entità di diagnostica» nelle opzioni MQTT, e disattivandola vengono rimossi dal broker.
 
 ## Limitazioni note
 

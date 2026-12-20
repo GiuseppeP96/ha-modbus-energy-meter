@@ -46,7 +46,7 @@ async def test_meter_is_announced_with_bridge_ids(hass: HomeAssistant, modbus: F
     assert broker.retained[f"{base}/availability"] == "online"
     assert broker.last.kwargs["will"].topic == f"{base}/availability"
     assert f"{base}/+/set/+" in broker.subscriptions
-    # The power factors are diagnostics: not published unless the option is on.
+    # Power factors and currents are diagnostics: not published unless the option is on.
     assert len(broker.config("/sensor/")) == 3
     config = _config(broker, "sensor.meter_energy_imported")
     assert config["unique_id"] == "ha_bridge_sensor_meter_energy_imported"
@@ -222,7 +222,7 @@ async def test_reconnect_and_resync(hass: HomeAssistant, modbus: FakeModbus, bro
             break
     await settle(hass)
     assert "connected again" in caplog.text
-    assert len(broker.config("/sensor/")) == 6
+    assert len(broker.config("/sensor/")) == 9
     assert broker.retained[f"{_base(entry)}/availability"] == "online"
 
 
@@ -286,12 +286,13 @@ async def test_changes_while_stopped_are_cleaned_at_start(hass: HomeAssistant, m
     assert not broker.config("power_factor_l3")
     assert f"{_base(entry)}/{reg.id}/state" not in broker.retained
     assert not broker.config("energy_exported") and broker.config("sensor_ceduta")
-    assert len(broker.config("/sensor/")) == 5
+    assert len(broker.config("/sensor/")) == 8
 
 
 async def test_diagnostic_entities_follow_the_option(hass: HomeAssistant, modbus: FakeModbus, broker: Broker) -> None:
     entry = await _setup(hass, diagnostics=False)
-    pf = [f"homeassistant/sensor/ha_bridge_sensor_meter_power_factor_l{n}/config" for n in (1, 2, 3)]
+    pf = [f"homeassistant/sensor/ha_bridge_sensor_meter_{kind}_l{n}/config"
+          for kind in ("power_factor", "current") for n in (1, 2, 3)]
     assert not set(pf) & set(broker.retained)  # off by default
 
     async def set_options(**changes: Any) -> None:
@@ -309,7 +310,7 @@ async def test_diagnostic_entities_follow_the_option(hass: HomeAssistant, modbus
     others = set(broker.config("/sensor/")) - set(pf)
     assert len(others) == 3
 
-    # Turning it off removes only the power factors; the counters stay in place.
+    # Turning it off removes only the power factors and currents; the counters stay in place.
     published_before = len(broker.published)
     await set_options(mqtt_diagnostics=False)
     assert not set(pf) & set(broker.retained)
