@@ -7,7 +7,7 @@ Integrazione per contatori di energia trifase **Modbus RTU** su RS485. Si scegli
 
 La conformità alla [Integration Quality Scale](https://contributors.home-assistant.io/core/quality-scale/rules/) di Home Assistant fino al livello **Platinum** è documentata regola per regola in [`quality_scale.yaml`](custom_components/modbus_energy_meter/quality_scale.yaml).
 
-**Non ancora collaudata su hardware reale.** Le mappe dei registri provengono dai manuali dei produttori: alla prima installazione confronta i valori con il display del contatore.
+**Collaudata sul campo** con Inepro PRO380-Mod e ABB DMTME. Le mappe dei registri provengono dai manuali dei produttori: alla prima installazione conviene comunque confrontare i valori con il display del contatore.
 
 ## Dispositivi supportati
 
