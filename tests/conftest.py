@@ -60,8 +60,9 @@ class FakeModbus:
         self.set_float(0x5030, -0.5)
         self.memory.update({0x4000: 0x1234, 0x4001: 0xABCD})
         self.set_float(0x4007, 1.18)
-        self.set_u32(0x103E, 12345678)  # 123.45678 kWh
-        self.set_u32(0x102E, 2300)  # W
+        self.set_float(0x6000, 987.25)  # total active energy kWh (sub-meter)
+        self.set_u32(0x103E, 123456)  # units of 100 Wh: 12345.6 kWh
+        self.set_u32(0x102E, 2300000)  # mW: 2300 W
         self.mode = "ok"  # ok | refuse | down | raise | none | short
         self.refuse_identity = False
         self._connected = False

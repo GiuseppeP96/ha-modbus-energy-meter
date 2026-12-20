@@ -100,14 +100,30 @@ MODELS: dict[str, MeterModel] = {
             default_baudrate=9600, default_parity="E",
             serial_register=0x4000, firmware_register=0x4007,
         ),
-        # ABB DMTME: M2M/DMTME communication protocol V2.1. Energy is in 0.01 Wh,
-        # power is unsigned on the DMTME (signed only on the M2M).
+        # Inepro PRO380-Mod used as a one-way sub-meter: total active energy (0x6000).
+        MeterModel(
+            "pro380_import", "PRO380-Mod (import only)", "Inepro Metering",
+            blocks=(Block(0x5012, 0x20), Block(0x6000, 0x02)),
+            values=(
+                _energy("energy_active", 0x6000, Encoding.FLOAT32),
+                _power(0x5012, Encoding.FLOAT32, 1000),  # kW
+                _power_factor("power_factor_l1", 0x502C, Encoding.FLOAT32),
+                _power_factor("power_factor_l2", 0x502E, Encoding.FLOAT32),
+                _power_factor("power_factor_l3", 0x5030, Encoding.FLOAT32),
+            ),
+            default_baudrate=9600, default_parity="E",
+            serial_register=0x4000, firmware_register=0x4007,
+        ),
+        # ABB DMTME: map from the M2M/DMTME communication protocol V2.1. The scales
+        # come from installations in the field: energy in units of 100 Wh ("Wh * 100"
+        # in the protocol) and active power in mW (the protocol says W). Power is
+        # unsigned on the DMTME (signed only on the M2M).
         MeterModel(
             "dmtme", "DMTME", "ABB",
             blocks=(Block(0x102E, 0x12),),
             values=(
-                _energy("energy_active", 0x103E, Encoding.UINT32, 0.01 / 1000),
-                _power(0x102E, Encoding.UINT32),
+                _energy("energy_active", 0x103E, Encoding.UINT32, 0.1),
+                _power(0x102E, Encoding.UINT32, 0.001),
             ),
             default_baudrate=9600, default_parity="N",
         ),

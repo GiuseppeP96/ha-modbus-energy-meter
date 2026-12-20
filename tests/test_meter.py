@@ -63,12 +63,25 @@ async def test_dmtme_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
     entry = make_entry(hass, model="dmtme", name="ABB")
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert float(hass.states.get("sensor.abb_active_energy").state) == pytest.approx(123.45678)
+    assert float(hass.states.get("sensor.abb_active_energy").state) == pytest.approx(12345.6)
     assert float(hass.states.get("sensor.abb_active_power").state) == 2300
     assert len(hass.states.async_all("sensor")) == 2
     assert modbus.calls[0] == (0x102E, 0x12)
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
     assert device.serial_number is None and device.manufacturer == "ABB"
+
+
+async def test_pro380_import_only(hass: HomeAssistant, modbus: FakeModbus) -> None:
+    entry = make_entry(hass, model="pro380_import", name="Sub")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    sensors = {s.entity_id for s in hass.states.async_all("sensor")}
+    assert sensors == {
+        "sensor.sub_active_energy", "sensor.sub_active_power",
+        "sensor.sub_power_factor_l1", "sensor.sub_power_factor_l2", "sensor.sub_power_factor_l3",
+    }
+    assert float(hass.states.get("sensor.sub_active_energy").state) == pytest.approx(987.25)
+    assert (0x6000, 0x02) in modbus.calls
 
 
 async def test_identity_failure_is_not_an_error(hass: HomeAssistant, modbus: FakeModbus) -> None:
