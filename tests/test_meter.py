@@ -310,3 +310,21 @@ async def test_line_is_shared_across_integrations(hass: HomeAssistant) -> None:
     assert line.get_client() is not None
     line.discard()
     ModbusLine(lambda: None).discard()
+
+
+def test_apply_timeout() -> None:
+    from custom_components.modbus_energy_meter.modbus_line import apply_timeout
+
+    class Params:
+        timeout_connect = 1.0
+
+    class Ctx:
+        comm_params = Params()
+
+    class Client:
+        ctx = Ctx()
+
+    client = Client()
+    apply_timeout(client, 3.0)
+    assert client.ctx.comm_params.timeout_connect == 3.0
+    apply_timeout(object(), 3.0)  # clients without those attributes are left alone
