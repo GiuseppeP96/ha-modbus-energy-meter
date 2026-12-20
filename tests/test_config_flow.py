@@ -152,7 +152,7 @@ async def test_disabling_mqtt_removes_remote_entities(hass: HomeAssistant, modbu
     entry = make_entry(hass, options=MQTT_OPTIONS)
     await hass.config_entries.async_setup(entry.entry_id)
     await settle(hass)
-    assert len(broker.config("/sensor/")) == 6
+    assert len(broker.config("/sensor/")) == 3  # power factors are diagnostics: not published
     result = await _options(hass, entry, "mqtt")
     done = await hass.config_entries.options.async_configure(result["flow_id"], {**MQTT_OPTIONS, "mqtt_enabled": False})
     assert done["type"] is FlowResultType.CREATE_ENTRY

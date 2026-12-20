@@ -138,7 +138,7 @@ automation:
 
 ## Mirror MQTT per un Home Assistant remoto (opzionale)
 
-Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un broker MQTT con TLS. Il funzionamento e i campi sono gli stessi delle altre integrazioni ([dettagli nel README del temperature collector](https://github.com/GiuseppeP96/ha-temperature-collector#mirror-mqtt-per-un-home-assistant-remoto-opzionale)). Tutti i sensori vengono replicati, con classe ed unità: nel cloud i contatori di energia si possono usare direttamente nella dashboard Energia.
+Da Opzioni → «Mirror MQTT» l'integrazione pubblica le proprie entità su un broker MQTT con TLS. Il funzionamento e i campi sono gli stessi delle altre integrazioni ([dettagli nel README del temperature collector](https://github.com/GiuseppeP96/ha-temperature-collector#mirror-mqtt-per-un-home-assistant-remoto-opzionale)). I sensori abilitati vengono replicati con classe e unità: nel cloud i contatori di energia si possono usare direttamente nella dashboard Energia. I fattori di potenza sono entità di diagnostica: vengono replicati solo attivando «Replica le entità di diagnostica» nelle opzioni MQTT, e disattivandola vengono rimossi dal broker.
 
 ## Limitazioni note
 

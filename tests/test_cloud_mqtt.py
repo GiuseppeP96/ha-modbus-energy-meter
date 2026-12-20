@@ -33,26 +33,26 @@ def _state(broker: Broker, entry: Any, reg_id: str) -> dict[str, Any]:
     return json.loads(broker.retained[f"{_base(entry)}/{reg_id}/state"])
 
 
-async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None) -> Any:
-    entry = make_entry(hass, options={**MQTT_OPTIONS, **(options or {})})
+async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None, *, diagnostics: bool = True) -> Any:
+    entry = make_entry(hass, options={**MQTT_OPTIONS, "mqtt_diagnostics": diagnostics, **(options or {})})
     await hass.config_entries.async_setup(entry.entry_id)
     await settle(hass)
     return entry
 
 
 async def test_meter_is_announced_with_bridge_ids(hass: HomeAssistant, modbus: FakeModbus, broker: Broker) -> None:
-    entry = await _setup(hass)
+    entry = await _setup(hass, diagnostics=False)
     base = _base(entry)
     assert broker.retained[f"{base}/availability"] == "online"
     assert broker.last.kwargs["will"].topic == f"{base}/availability"
     assert f"{base}/+/set/+" in broker.subscriptions
-    assert len(broker.config("/sensor/")) == 6
+    # The power factors are diagnostics: not published unless the option is on.
+    assert len(broker.config("/sensor/")) == 3
     config = _config(broker, "sensor.meter_energy_imported")
     assert config["unique_id"] == "ha_bridge_sensor_meter_energy_imported"
     assert config["device_class"] == "energy" and config["unit_of_measurement"] == "kWh"
     assert config["state_class"] == "total_increasing"
     assert config["device"]["manufacturer"] == "Inepro Metering"
-    assert _config(broker, "sensor.meter_power_factor_l1")["entity_category"] == "diagnostic"
     reg = er.async_get(hass).async_get("sensor.meter_active_power")
     assert float(_state(broker, entry, reg.id)["state"]) == -1.5
     assert _config(broker, "sensor.meter_active_power")["unit_of_measurement"] == "kW"
@@ -287,3 +287,38 @@ async def test_changes_while_stopped_are_cleaned_at_start(hass: HomeAssistant, m
     assert f"{_base(entry)}/{reg.id}/state" not in broker.retained
     assert not broker.config("energy_exported") and broker.config("sensor_ceduta")
     assert len(broker.config("/sensor/")) == 5
+
+
+async def test_diagnostic_entities_follow_the_option(hass: HomeAssistant, modbus: FakeModbus, broker: Broker) -> None:
+    entry = await _setup(hass, diagnostics=False)
+    pf = [f"homeassistant/sensor/ha_bridge_sensor_meter_power_factor_l{n}/config" for n in (1, 2, 3)]
+    assert not set(pf) & set(broker.retained)  # off by default
+
+    async def set_options(**changes: Any) -> None:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "mqtt"})
+        done = await hass.config_entries.options.async_configure(
+            result["flow_id"], {**MQTT_OPTIONS, "mqtt_ca": "", "mqtt_cert": "", **changes}
+        )
+        assert done["type"].name == "CREATE_ENTRY"
+        await settle(hass)
+
+    await set_options(mqtt_diagnostics=True)
+    assert set(pf) <= set(broker.retained)
+    assert _config(broker, "sensor.meter_power_factor_l1")["entity_category"] == "diagnostic"
+    others = set(broker.config("/sensor/")) - set(pf)
+    assert len(others) == 3
+
+    # Turning it off removes only the power factors; the counters stay in place.
+    published_before = len(broker.published)
+    await set_options(mqtt_diagnostics=False)
+    assert not set(pf) & set(broker.retained)
+    assert others <= set(broker.retained)
+    cleared = {t for t, p, r in broker.published[published_before:] if r and p in (b"", "")}
+    assert not cleared & others
+
+    # Changing the login does not withdraw and recreate the remote entities.
+    published_before = len(broker.published)
+    await set_options(mqtt_username="someone")
+    cleared = {t for t, p, r in broker.published[published_before:] if r and p in (b"", "")}
+    assert not cleared & others
