@@ -54,12 +54,13 @@ async def test_meter_is_announced_with_bridge_ids(hass: HomeAssistant, modbus: F
     assert config["device"]["manufacturer"] == "Inepro Metering"
     assert _config(broker, "sensor.meter_power_factor_l1")["entity_category"] == "diagnostic"
     reg = er.async_get(hass).async_get("sensor.meter_active_power")
-    assert float(_state(broker, entry, reg.id)["state"]) == -1500
+    assert float(_state(broker, entry, reg.id)["state"]) == -1.5
+    assert _config(broker, "sensor.meter_active_power")["unit_of_measurement"] == "kW"
 
     modbus.set_float(0x5012, 2.0)
     await entry.runtime_data.async_refresh()
     await settle(hass)
-    assert float(_state(broker, entry, reg.id)["state"]) == 2000
+    assert float(_state(broker, entry, reg.id)["state"]) == 2.0
 
     modbus.mode = "raise"
     await entry.runtime_data.async_refresh()

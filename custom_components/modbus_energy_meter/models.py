@@ -125,8 +125,8 @@ def _energy(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
 def _power(key: str, address: int, encoding: Encoding, scale: float = 1.0, *,
            enabled: bool = True) -> MeterValue:
     return MeterValue(
-        key, address, encoding, scale, UnitOfPower.WATT, SensorDeviceClass.POWER,
-        enabled=enabled, precision=0,
+        key, address, encoding, scale, UnitOfPower.KILO_WATT, SensorDeviceClass.POWER,
+        enabled=enabled, precision=3,
     )
 
 
@@ -164,7 +164,7 @@ MODELS: dict[str, MeterModel] = {
     model.key: model
     for model in (
         # Inepro PRO380-Mod (direct and CT): user manual V2.185, appendix 3.
-        # Power registers are in kW (scale 1000 to W).
+        # Powers are in kW, kvar and kVA.
         MeterModel(
             "pro380", "PRO380-Mod", "Inepro Metering",
             values=(
@@ -172,18 +172,18 @@ MODELS: dict[str, MeterModel] = {
                 # Shown with a minus sign for most combination codes (manual 7.11).
                 _energy("energy_export", 0x6018, F, profiles=BOTH, absolute=True),
                 _energy("energy_active", 0x6000, F, profiles=TOTAL),
-                _power("active_power", 0x5012, F, 1000),
+                _power("active_power", 0x5012, F),
                 *_phases(_power_factor, "power_factor", (0x502C, 0x502E, 0x5030), F, 1.0),
-                *_phases(_power, "active_power", (0x5014, 0x5016, 0x5018), F, 1000, enabled=False),
+                *_phases(_power, "active_power", (0x5014, 0x5016, 0x5018), F, 1.0, enabled=False),
                 *_phases(_measure, "voltage", (0x5002, 0x5004, 0x5006), F, 1.0,
                          unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=1),
                 *_phases(_measure, "current", (0x500C, 0x500E, 0x5010), F, 1.0,
                          unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
                 _measure("frequency", 0x5008, F, 1.0, HZ, SensorDeviceClass.FREQUENCY, 2),
-                _measure("reactive_power", 0x501A, F, 1000, UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
-                         SensorDeviceClass.REACTIVE_POWER, 0),
-                _measure("apparent_power", 0x5022, F, 1000, UnitOfApparentPower.VOLT_AMPERE,
-                         SensorDeviceClass.APPARENT_POWER, 0),
+                _measure("reactive_power", 0x501A, F, 1.0, UnitOfReactivePower.KILO_VOLT_AMPERE_REACTIVE,
+                         SensorDeviceClass.REACTIVE_POWER, 3),
+                _measure("apparent_power", 0x5022, F, 1.0, UnitOfApparentPower.KILO_VOLT_AMPERE,
+                         SensorDeviceClass.APPARENT_POWER, 3),
             ),
             ranges=(range(0x5000, 0x5032), range(0x6000, 0x604B)),
             max_gap=24,  # power (0x5012) and power factors (0x502C) in one request
@@ -192,25 +192,26 @@ MODELS: dict[str, MeterModel] = {
             serial_register=0x4000, firmware_register=0x4007,
         ),
         # ABB DMTME: M2M/DMTME communication protocol V2.1, energy in units of
-        # 100 Wh (confirmed in the field). Powers are unsigned on the DMTME
+        # 100 Wh (confirmed in the field), powers in W, var and VA (shown in kW,
+        # kvar and kVA). Powers are unsigned on the DMTME
         # (signed only on the M2M); a power factor of 2000 means "not available".
         MeterModel(
             "dmtme", "DMTME", "ABB",
             values=(
                 _energy("energy_active", 0x103E, U, 0.1),
-                _power("active_power", 0x102E, U),
+                _power("active_power", 0x102E, U, 0.001),
                 *_phases(_power_factor, "power_factor", (0x1018, 0x101A, 0x101C), S, 0.001,
                          enabled=False, invalid=2000),
-                *_phases(_power, "active_power", (0x1030, 0x1032, 0x1034), U, 1.0, enabled=False),
+                *_phases(_power, "active_power", (0x1030, 0x1032, 0x1034), U, 0.001, enabled=False),
                 *_phases(_measure, "voltage", (0x1002, 0x1004, 0x1006), U, 1.0,
                          unit=V, device_class=SensorDeviceClass.VOLTAGE, precision=0),
                 *_phases(_measure, "current", (0x1010, 0x1012, 0x1014), U, 0.001,
                          unit=A, device_class=SensorDeviceClass.CURRENT, precision=2),
                 _measure("frequency", 0x1046, U, 0.001, HZ, SensorDeviceClass.FREQUENCY, 2),
-                _measure("reactive_power", 0x1036, U, 1.0, UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
-                         SensorDeviceClass.REACTIVE_POWER, 0),
-                _measure("apparent_power", 0x1026, U, 1.0, UnitOfApparentPower.VOLT_AMPERE,
-                         SensorDeviceClass.APPARENT_POWER, 0),
+                _measure("reactive_power", 0x1036, U, 0.001, UnitOfReactivePower.KILO_VOLT_AMPERE_REACTIVE,
+                         SensorDeviceClass.REACTIVE_POWER, 3),
+                _measure("apparent_power", 0x1026, U, 0.001, UnitOfApparentPower.KILO_VOLT_AMPERE,
+                         SensorDeviceClass.APPARENT_POWER, 3),
             ),
             # 1042h-1045h are not in the map: the frequency is read on its own.
             ranges=(range(0x1000, 0x1042), range(0x1046, 0x1048)),

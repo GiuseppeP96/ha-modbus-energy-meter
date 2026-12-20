@@ -47,7 +47,8 @@ async def test_pro380_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
     assert entry.state is ConfigEntryState.LOADED
     assert float(hass.states.get(IMPORT).state) == pytest.approx(1234.5)
     assert float(hass.states.get(EXPORT).state) == pytest.approx(56.25)  # sign removed
-    assert float(hass.states.get(POWER).state) == pytest.approx(-1500)  # negative = exporting
+    assert float(hass.states.get(POWER).state) == pytest.approx(-1.5)  # kW, negative = exporting
+    assert hass.states.get(POWER).attributes["unit_of_measurement"] == "kW"
     assert hass.states.get(IMPORT).attributes["state_class"] == "total_increasing"
     assert hass.states.get(IMPORT).attributes["unit_of_measurement"] == "kWh"
     assert float(hass.states.get("sensor.meter_power_factor_l3").state) == pytest.approx(-0.5)
@@ -64,7 +65,8 @@ async def test_dmtme_values(hass: HomeAssistant, modbus: FakeModbus) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert float(hass.states.get("sensor.abb_active_energy").state) == pytest.approx(12345.6)
-    assert float(hass.states.get("sensor.abb_active_power").state) == 2300
+    assert float(hass.states.get("sensor.abb_active_power").state) == pytest.approx(2.3)
+    assert hass.states.get("sensor.abb_active_power").attributes["unit_of_measurement"] == "kW"
     assert len(hass.states.async_all("sensor")) == 2  # everything else is disabled
     assert modbus.calls[0] == (0x102E, 0x12)
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)

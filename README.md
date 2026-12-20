@@ -23,18 +23,18 @@ La conformità alla [Integration Quality Scale](https://contributors.home-assist
 | Energia prelevata (kWh) | ✓ profilo «prelevata e ceduta» | — | 0x600C | — |
 | Energia ceduta (kWh) | ✓ profilo «prelevata e ceduta» | — | 0x6018 | — |
 | Energia attiva (kWh) | ✓ profilo «totale» | ✓ | 0x6000 | 0x103E |
-| Potenza attiva totale (W) | ✓ | ✓ | 0x5012 | 0x102E |
+| Potenza attiva totale (kW) | ✓ | ✓ | 0x5012 | 0x102E |
 | Fattore di potenza L1, L2, L3 | ✓ diagnostica | ○ diagnostica | 0x502C–0x5031 | 0x1018–0x101D |
-| Potenza attiva L1, L2, L3 (W) | ○ | ○ | 0x5014–0x5019 | 0x1030–0x1035 |
+| Potenza attiva L1, L2, L3 (kW) | ○ | ○ | 0x5014–0x5019 | 0x1030–0x1035 |
 | Tensione L1, L2, L3 (V) | ○ | ○ | 0x5002–0x5007 | 0x1002–0x1007 |
 | Corrente L1, L2, L3 (A) | ○ | ○ | 0x500C–0x5011 | 0x1010–0x1015 |
 | Frequenza (Hz) | ○ | ○ | 0x5008 | 0x1046 |
-| Potenza reattiva totale (var) | ○ | ○ | 0x501A | 0x1036 |
-| Potenza apparente totale (VA) | ○ | ○ | 0x5022 | 0x1026 |
+| Potenza reattiva totale (kvar) | ○ | ○ | 0x501A | 0x1036 |
+| Potenza apparente totale (kVA) | ○ | ○ | 0x5022 | 0x1026 |
 
 ✓ abilitata per impostazione predefinita, ○ disponibile ma disabilitata: si abilita da Impostazioni → Entità. I registri di una misura disabilitata **non vengono letti**: abilitandola, l'integrazione si ricarica e da quel momento la legge.
 
-Codifiche: PRO380 float 32 bit, potenze in kW convertite in W. DMTME interi 32 bit senza segno (fattori di potenza con segno, × 0,001), energia in unità da 100 Wh, potenze in W, correnti in mA e frequenza in mHz convertite in A e Hz. Word alta per prima in entrambi.
+Le potenze sono in kW, kvar e kVA. Codifiche: PRO380 float 32 bit, già in kW. DMTME interi 32 bit senza segno (fattori di potenza con segno, × 0,001), energia in unità da 100 Wh; potenze in W, correnti in mA e frequenza in mHz convertite in kW, A e Hz. Word alta per prima in entrambi.
 
 ### Aggiungere un contatore
 
@@ -104,7 +104,7 @@ L'integrazione è in sola lettura e non fornisce azioni, condizioni o trigger pr
 
 ## Esempi di automazione
 
-Accendere uno scaldabagno quando si cede più di 1,5 kW per 5 minuti:
+Accendere uno scaldabagno quando si cede più di 1,5 kW per 5 minuti (la potenza è negativa quando si cede):
 
 ```yaml
 automation:
@@ -112,7 +112,7 @@ automation:
     triggers:
       - trigger: numeric_state
         entity_id: sensor.contatore_generale_potenza_attiva
-        below: -1500
+        below: -1.5
         for: "00:05:00"
     actions:
       - action: switch.turn_on
@@ -128,12 +128,12 @@ automation:
     triggers:
       - trigger: numeric_state
         entity_id: sensor.contatore_generale_potenza_attiva
-        above: 6000
+        above: 6
         for: "00:02:00"
     actions:
       - action: notify.notify
         data:
-          message: "Prelievo a {{ states('sensor.contatore_generale_potenza_attiva') }} W"
+          message: "Prelievo a {{ states('sensor.contatore_generale_potenza_attiva') }} kW"
 ```
 
 ## Mirror MQTT per un Home Assistant remoto (opzionale)
